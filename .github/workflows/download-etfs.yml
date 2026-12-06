@@ -2,7 +2,7 @@ name: Download ETFs (monthly)
 
 on:
   schedule:
-    - cron: "0 22 1 * *"    # 1st of month 22:00 UTC
+    - cron: "0 22 1 * *"    # 1st of every month at 22:00 UTC
   workflow_dispatch:
 
 jobs:
@@ -10,17 +10,34 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install requests
-      - run: python scripts/download_etfs.py
-      - run: python scripts/build_update.py
-      - name: Commit
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Download ETF prices
+        run: python scripts/download_etfs.py
+
+      - name: Build single update file
+        run: python scripts/build_update.py
+
+      - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data/
-          git diff --staged --quiet || (git commit -m "ETF update $(date -u +%Y-%m-%d)" && git push)
+          if git diff --staged --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "ETF update $(date -u +%Y-%m-%d)"
+            git pull --rebase origin main
+            git push
+          fi
