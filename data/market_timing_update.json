@@ -1,0 +1,43 @@
+{
+  "u": {
+    "874": {
+      "f": 3.88
+    },
+    "875": {
+      "b": 6737.773
+    },
+    "873": {
+      "m": 22.36
+    }
+  },
+  "prev": null,
+  "etfs": {},
+  "macros": {
+    "FEDFUNDS": [
+      {
+        "date": "2026-11-01",
+        "value": 3.88
+      }
+    ],
+    "WALCL": [
+      {
+        "date": "2026-12-02",
+        "value": 6737.773
+      }
+    ],
+    "FINRA_MARGIN_DEBT": [
+      {
+        "date": "2026-10-01",
+        "value": 1448360.0
+      }
+    ],
+    "FINRA_MARGIN_YOY": [
+      {
+        "date": "2026-10-01",
+        "value": 22.36
+      }
+    ]
+  },
+  "updated": "2026-12-06 22:49 UTC",
+  "note": "Single drag-and-drop file. New months are added while previous data is kept."
+}

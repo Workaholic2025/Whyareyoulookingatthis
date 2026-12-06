@@ -1,0 +1,16 @@
+{
+  "updated": "2026-12-06T22:49:16.216995Z",
+  "FEDFUNDS": {
+    "date": "2026-11-01",
+    "value": 3.88
+  },
+  "WALCL": {
+    "date": "2026-12-02",
+    "value": 6737.773
+  },
+  "FINRA_MARGIN_DEBT": {
+    "date": "2026-10-01",
+    "value": 1448360.0
+  },
+  "FINRA_MARGIN_YOY": 22.36
+}
