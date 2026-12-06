@@ -4,14 +4,65 @@
       "f": 3.88
     },
     "875": {
-      "b": 6737.773
+      "b": 6737.773,
+      "p": 7297.0698,
+      "t": 80.51
     },
     "873": {
       "m": 22.36
     }
   },
   "prev": null,
-  "etfs": {},
+  "etfs": {
+    "GSPC": [
+      {
+        "date": "2026-12-04",
+        "adj_close": 7297.0698
+      }
+    ],
+    "VOO": [
+      {
+        "date": "2026-12-04",
+        "adj_close": 669.37
+      }
+    ],
+    "SSO": [
+      {
+        "date": "2026-12-04",
+        "adj_close": 61.97
+      }
+    ],
+    "SPXL": [
+      {
+        "date": "2026-12-04",
+        "adj_close": 233.27
+      }
+    ],
+    "TLT": [
+      {
+        "date": "2026-12-04",
+        "adj_close": 80.51
+      }
+    ],
+    "UBT": [
+      {
+        "date": "2026-12-04",
+        "adj_close": 28.7
+      }
+    ],
+    "TMF": [
+      {
+        "date": "2026-12-04",
+        "adj_close": 28.66
+      }
+    ],
+    "SGOV": [
+      {
+        "date": "2026-12-04",
+        "adj_close": 100.47
+      }
+    ]
+  },
   "macros": {
     "FEDFUNDS": [
       {
@@ -38,6 +89,6 @@
       }
     ]
   },
-  "updated": "2026-12-06 22:49 UTC",
+  "updated": "2026-12-06 22:57 UTC",
   "note": "Single drag-and-drop file. New months are added while previous data is kept."
 }
