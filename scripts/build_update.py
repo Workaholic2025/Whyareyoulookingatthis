@@ -16,8 +16,19 @@ def month_index(year, month):
     return (year - 1954) * 12 + (month - 1)
 
 
+def ensure_list(value):
+    """Convert old single-dict format into a list."""
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return value
+    if isinstance(value, dict) and "date" in value:
+        return [value]
+    return []
+
+
 def main():
-    # Load existing file if it exists (this is how we keep history)
+    # Load existing file if it exists
     if UPDATE_FILE.exists():
         payload = json.loads(UPDATE_FILE.read_text())
     else:
@@ -27,80 +38,96 @@ def main():
             "etfs": {},
             "macros": {},
             "updated": None,
-            "note": "Single drag-and-drop file for the Blind Market Timing game. History is kept and new months are added."
+            "note": "Single drag-and-drop file. New months are added while previous data is kept."
         }
 
-    live_u = payload.get("u", {})
-    etf_history = payload.get("etfs", {})
-    macro_history = payload.get("macros", {})
+    live_u = payload.get("u", {}) or {}
+    etf_history = payload.get("etfs", {}) or {}
+    macro_history = payload.get("macros", {}) or {}
+
+    # Make sure every ETF entry is a list
+    for name in list(etf_history.keys()):
+        etf_history[name] = ensure_list(etf_history[name])
+
+    for key in list(macro_history.keys()):
+        macro_history[key] = ensure_list(macro_history[key])
 
     # ----- Load newest downloads -----
     etf_path = OUTPUT_DIR / "etfs_latest.json"
     macro_path = OUTPUT_DIR / "macros_latest.json"
 
+    newest_etfs = {}
     if etf_path.exists():
-        newest_etfs = json.loads(etf_path.read_text()).get("etfs", {})
-    else:
-        newest_etfs = {}
+        newest_etfs = json.loads(etf_path.read_text()).get("etfs", {}) or {}
 
+    newest_macros = {}
     if macro_path.exists():
-        newest_macros = json.loads(macro_path.read_text())
-    else:
-        newest_macros = {}
+        newest_macros = json.loads(macro_path.read_text()) or {}
 
-    # ----- Merge ETF prices into history + live_u -----
+    # ----- Merge ETF prices -----
     for name, info in newest_etfs.items():
+        if not isinstance(info, dict) or "date" not in info:
+            continue
+
         date = info["date"]
         price = info["adj_close"]
 
-        # Keep growing history
         if name not in etf_history:
             etf_history[name] = []
-        # Avoid duplicate dates
-        if not any(x["date"] == date for x in etf_history[name]):
-            etf_history[name].append({"date": date, "adj_close": price})
-            etf_history[name].sort(key=lambda x: x["date"])
 
-        # Update the live section the game uses
-        y, m = map(int, date[:7].split("-"))
-        idx = str(month_index(y, m))
-        live_u.setdefault(idx, {})
-        if name == "GSPC":
-            live_u[idx]["p"] = price
-        if name == "TLT":
-            live_u[idx]["t"] = price
+        # Add only if this date is not already present
+        if not any(isinstance(x, dict) and x.get("date") == date for x in etf_history[name]):
+            etf_history[name].append({"date": date, "adj_close": price})
+            etf_history[name].sort(key=lambda x: x.get("date", ""))
+
+        # Update live section for the game
+        try:
+            y, m = map(int, date[:7].split("-"))
+            idx = str(month_index(y, m))
+            live_u.setdefault(idx, {})
+            if name == "GSPC":
+                live_u[idx]["p"] = price
+            if name == "TLT":
+                live_u[idx]["t"] = price
+        except Exception:
+            pass
 
     # ----- Merge macros -----
     def add_macro(key, date, value, live_key=None):
+        if not date:
+            return
         if key not in macro_history:
             macro_history[key] = []
-        if not any(x["date"] == date for x in macro_history[key]):
+
+        if not any(isinstance(x, dict) and x.get("date") == date for x in macro_history[key]):
             macro_history[key].append({"date": date, "value": value})
-            macro_history[key].sort(key=lambda x: x["date"])
+            macro_history[key].sort(key=lambda x: x.get("date", ""))
 
-        if live_key and date:
-            y, m = map(int, date[:7].split("-"))
-            idx = str(month_index(y, m))
-            live_u.setdefault(idx, {})[live_key] = value
+        if live_key:
+            try:
+                y, m = map(int, date[:7].split("-"))
+                idx = str(month_index(y, m))
+                live_u.setdefault(idx, {})[live_key] = value
+            except Exception:
+                pass
 
-    if newest_macros.get("FEDFUNDS"):
+    if isinstance(newest_macros.get("FEDFUNDS"), dict):
         d = newest_macros["FEDFUNDS"]
-        add_macro("FEDFUNDS", d["date"], d["value"], live_key="f")
+        add_macro("FEDFUNDS", d.get("date"), d.get("value"), live_key="f")
 
-    if newest_macros.get("WALCL"):
+    if isinstance(newest_macros.get("WALCL"), dict):
         d = newest_macros["WALCL"]
-        add_macro("WALCL", d["date"], d["value"], live_key="b")
+        add_macro("WALCL", d.get("date"), d.get("value"), live_key="b")
 
-    if newest_macros.get("FINRA_MARGIN_DEBT"):
+    if isinstance(newest_macros.get("FINRA_MARGIN_DEBT"), dict):
         d = newest_macros["FINRA_MARGIN_DEBT"]
-        add_macro("FINRA_MARGIN_DEBT", d["date"], d["value"])
+        add_macro("FINRA_MARGIN_DEBT", d.get("date"), d.get("value"))
 
-    if newest_macros.get("FINRA_MARGIN_YOY") is not None and newest_macros.get("FINRA_MARGIN_DEBT"):
+    if newest_macros.get("FINRA_MARGIN_YOY") is not None and isinstance(newest_macros.get("FINRA_MARGIN_DEBT"), dict):
         d = newest_macros["FINRA_MARGIN_DEBT"]
-        yoy = newest_macros["FINRA_MARGIN_YOY"]
-        add_macro("FINRA_MARGIN_YOY", d["date"], yoy, live_key="m")
+        add_macro("FINRA_MARGIN_YOY", d.get("date"), newest_macros["FINRA_MARGIN_YOY"], live_key="m")
 
-    # ----- Write the growing file -----
+    # ----- Save -----
     payload = {
         "u": live_u,
         "prev": None,
