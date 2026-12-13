@@ -2,8 +2,12 @@ name: Download Macros (FEDFUNDS + WALCL + FINRA)
 
 on:
   schedule:
-    - cron: "0 22 20 * *"   # 20th of month 22:00 UTC
+    - cron: "0 22 * * 1"   # every Monday at 22:00 UTC; the guard step below skips every other week
   workflow_dispatch:
+
+concurrency:
+  group: data-update        # same group as the ETF workflow, so they never run at the same time
+  cancel-in-progress: false
 
 jobs:
   macros:
@@ -12,15 +16,42 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+
+      - name: Skip odd weeks
+        if: github.event_name == 'schedule'
+        run: |
+          if [ $(( $(date -u +%s) / 604800 % 2 )) -ne 0 ]; then
+            echo "Off week, skipping"
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+
       - uses: actions/setup-python@v5
+        if: env.SKIP != '1'
         with:
           python-version: "3.12"
-      - run: pip install requests
-      - run: python scripts/download_macros.py
-      - run: python scripts/build_update.py
+
+      - name: Install dependencies
+        if: env.SKIP != '1'
+        run: pip install requests
+
+      - name: Download macro data
+        if: env.SKIP != '1'
+        run: python scripts/download_macros.py
+
+      - name: Build single update file
+        if: env.SKIP != '1'
+        run: python scripts/build_update.py
+
       - name: Commit
+        if: env.SKIP != '1'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data/
-          git diff --staged --quiet || (git commit -m "Macro update $(date -u +%Y-%m-%d)" && git push)
+          if git diff --staged --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Macro update $(date -u +%Y-%m-%d)"
+            git pull --rebase origin main
+            git push
+          fi
