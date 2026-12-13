@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-13T18:28:19.059989Z",
+  "updated": "2026-12-13T18:41:45.215679Z",
   "FEDFUNDS": {
     "date": "2026-11-01",
     "value": 3.88
@@ -12,5 +12,6 @@
     "date": "2026-11-01",
     "value": 1360714.0
   },
-  "FINRA_MARGIN_YOY": 12.06
+  "FINRA_MARGIN_YOY": 12.06,
+  "BAA10Y": null
 }
