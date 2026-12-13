@@ -6,10 +6,11 @@
     "875": {
       "p": 7066.1699,
       "t": 81.78,
-      "f": 3.88
+      "f": 3.88,
+      "m": 12.06
     },
     "876": {
-      "b": 6737.773
+      "b": 6743.107
     }
   },
   "prev": null,
@@ -106,21 +107,33 @@
       {
         "date": "2026-12-02",
         "value": 6737.773
+      },
+      {
+        "date": "2026-12-09",
+        "value": 6743.107
       }
     ],
     "FINRA_MARGIN_DEBT": [
       {
         "date": "2026-10-01",
         "value": 1448360.0
+      },
+      {
+        "date": "2026-11-01",
+        "value": 1360714.0
       }
     ],
     "FINRA_MARGIN_YOY": [
       {
         "date": "2026-10-01",
         "value": 22.36
+      },
+      {
+        "date": "2026-11-01",
+        "value": 12.06
       }
     ]
   },
-  "updated": "2026-12-13 18:22 UTC",
+  "updated": "2026-12-13 18:28 UTC",
   "note": "Single data file loaded by the Market Plan page. New months are added while previous data is kept."
 }
