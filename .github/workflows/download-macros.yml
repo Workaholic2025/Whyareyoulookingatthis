@@ -1,110 +1,68 @@
-#!/usr/bin/env python3
-"""Download latest FEDFUNDS, WALCL, FINRA Margin Debt (with YoY) and the credit spread (Baa - 10Y)."""
+name: Download Macros (FEDFUNDS + WALCL + FINRA)
 
-import csv
-import json
-import re
-from datetime import datetime
-from pathlib import Path
+on:
+  schedule:
+    - cron: "0 22 * * 1"   # every Monday at 22:00 UTC; the guard step below skips every other week
+  workflow_dispatch:
 
-import requests
+concurrency:
+  group: data-update        # same group as the ETF workflow, so they never run at the same time
+  cancel-in-progress: false
 
-OUTPUT_DIR = Path("data")
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+jobs:
+  macros:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
 
+      - name: Skip odd weeks
+        if: github.event_name == 'schedule'
+        run: |
+          if [ $(( $(date -u +%s) / 604800 % 2 )) -ne 0 ]; then
+            echo "Off week, skipping"
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
 
-def fred_latest(series_id: str):
-    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"
-    r = requests.get(url, timeout=30)
-    r.raise_for_status()
-    rows = []
-    for row in csv.DictReader(r.text.strip().splitlines()):
-        date = row.get("DATE") or row.get("observation_date")
-        value = row.get(series_id) or row.get("VALUE") or list(row.values())[-1]
-        if value in (".", "", None):
-            continue
-        rows.append((date, float(value)))
-    return rows[-1] if rows else None   # most recent only
+      - uses: actions/setup-python@v5
+        if: env.SKIP != '1'
+        with:
+          python-version: "3.12"
 
+      - name: Install dependencies
+        if: env.SKIP != '1'
+        run: pip install requests
 
-def fred_recent(series_id: str, n: int = 24):
-    """Last n (date, value) points of a monthly FRED series, oldest first."""
-    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"
-    r = requests.get(url, headers=HEADERS, timeout=30)
-    r.raise_for_status()
-    rows = []
-    for row in csv.DictReader(r.text.strip().splitlines()):
-        date = row.get("DATE") or row.get("observation_date")
-        value = row.get(series_id) or row.get("VALUE") or list(row.values())[-1]
-        if value in (".", "", None):
-            continue
-        rows.append((date, float(value)))
-    return rows[-n:]
+      - name: Download macro data (includes credit spread)
+        if: env.SKIP != '1'
+        run: python scripts/download_macros.py
 
+      - name: Build single update file
+        if: env.SKIP != '1'
+        run: python scripts/build_update.py
 
-def finra_margin():
-    url = "https://www.finra.org/rules-guidance/key-topics/margin-accounts/margin-statistics"
-    r = requests.get(url, headers=HEADERS, timeout=30)
-    r.raise_for_status()
-    html = r.text
-
-    pattern = re.compile(
-        r"(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-(\d{2})\s*</t[dh]>\s*"
-        r"<t[dh][^>]*>\s*([\d,]+)", re.I
-    )
-    month_map = {"Jan":1,"Feb":2,"Mar":3,"Apr":4,"May":5,"Jun":6,
-                 "Jul":7,"Aug":8,"Sep":9,"Oct":10,"Nov":11,"Dec":12}
-
-    rows = []
-    for m in pattern.finditer(html):
-        mon, yy, debit = m.groups()
-        month = month_map[mon.capitalize()]
-        year = 2000 + int(yy)
-        if year > datetime.utcnow().year + 1:
-            year -= 100
-        date = f"{year:04d}-{month:02d}-01"
-        rows.append((date, float(debit.replace(",", ""))))
-
-    rows = sorted(set(rows), key=lambda x: x[0])
-    if len(rows) < 13:
-        return None, None
-
-    # Latest and the value 12 months earlier for YoY
-    latest_date, latest_val = rows[-1]
-    year_ago = rows[-13][1] if len(rows) >= 13 else None
-    yoy = round((latest_val / year_ago - 1) * 100, 2) if year_ago else None
-    return (latest_date, latest_val), yoy
-
-
-def main():
-    print("FEDFUNDS...")
-    ff = fred_latest("FEDFUNDS")
-    print("WALCL...")
-    wl = fred_latest("WALCL")
-    print("FINRA...")
-    margin, yoy = finra_margin()
-    print("Credit spread (Baa - 10Y)...")
-    try:
-        cs = fred_recent("BAA10YM", 24)   # last 24 months, so the history fills in on the first run
-    except Exception as e:                # a credit spread problem should not stop the other numbers
-        print(f"  credit spread failed: {e}")
-        cs = []
-
-    data = {
-        "updated": datetime.utcnow().isoformat() + "Z",
-        "FEDFUNDS": {"date": ff[0], "value": ff[1]} if ff else None,
-        "WALCL": {"date": wl[0], "value": round(wl[1]/1000, 3)} if wl else None,  # WALCL is millions of $, so this is $ billions
-        "FINRA_MARGIN_DEBT": {"date": margin[0], "value": margin[1]} if margin else None,
-        "FINRA_MARGIN_YOY": yoy,
-        "BAA10Y": [{"date": d, "value": v} for d, v in cs] if cs else None,
-    }
-
-    out = OUTPUT_DIR / "macros_latest.json"
-    with open(out, "w") as f:
-        json.dump(data, f, indent=2)
-    print(f"Saved → {out}")
-
-
-if __name__ == "__main__":
-    main()
+      - name: Commit and push
+        if: env.SKIP != '1'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --staged --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Macro update $(date -u +%Y-%m-%d)"
+          for attempt in 1 2 3; do
+            if ! git pull --rebase origin main; then
+              echo "Conflict: keeping the newest remote file and rebuilding it"
+              git checkout --ours data/market_timing_update.json
+              python scripts/build_update.py
+              git add data/
+              GIT_EDITOR=true git rebase --continue
+            fi
+            if git push; then exit 0; fi
+            echo "Push rejected (attempt $attempt), retrying"
+          done
+          echo "Could not push after 3 attempts"
+          exit 1
