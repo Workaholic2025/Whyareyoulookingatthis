@@ -4,6 +4,7 @@
 import csv
 import json
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -28,19 +29,46 @@ def fred_latest(series_id: str):
     return rows[-1] if rows else None   # most recent only
 
 
-def fred_recent(series_id: str, n: int = 24):
-    """Last n (date, value) points of a monthly FRED series, oldest first."""
+def _fred_rows(series_id: str, tries: int = 3):
+    """All (date, value) rows of a FRED series. Same plain request as fred_latest (no custom
+    headers), retried, and raises with a readable message if it still fails."""
     url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"
-    r = requests.get(url, headers=HEADERS, timeout=30)
-    r.raise_for_status()
-    rows = []
-    for row in csv.DictReader(r.text.strip().splitlines()):
-        date = row.get("DATE") or row.get("observation_date")
-        value = row.get(series_id) or row.get("VALUE") or list(row.values())[-1]
-        if value in (".", "", None):
-            continue
-        rows.append((date, float(value)))
-    return rows[-n:]
+    last = None
+    for attempt in range(1, tries + 1):
+        try:
+            r = requests.get(url, timeout=60)
+            r.raise_for_status()
+            rows = []
+            for row in csv.DictReader(r.text.strip().splitlines()):
+                date = row.get("DATE") or row.get("observation_date")
+                value = row.get(series_id) or row.get("VALUE") or list(row.values())[-1]
+                if value in (".", "", None):
+                    continue
+                rows.append((date, float(value)))
+            if rows:
+                return rows
+            last = f"no data rows, response began: {r.text[:120]!r}"
+        except Exception as e:
+            last = e
+        print(f"  {series_id} attempt {attempt} failed: {last}")
+        time.sleep(5 * attempt)
+    raise RuntimeError(f"{series_id}: {last}")
+
+
+def fred_recent(series_id: str, n: int = 24):
+    """Last n monthly (date, value) points of a monthly FRED series, oldest first."""
+    return _fred_rows(series_id)[-n:]
+
+
+def fred_daily_to_monthly(series_id: str, n: int = 24):
+    """Fallback: average a daily FRED series by month (skips the current, unfinished month)."""
+    this_month = datetime.utcnow().strftime("%Y-%m")
+    by = {}
+    for date, v in _fred_rows(series_id):
+        ym = date[:7]
+        if ym != this_month:
+            by.setdefault(ym, []).append(v)
+    return [(f"{ym}-01", round(sum(v) / len(v), 4)) for ym, v in sorted(by.items())][-n:]
 
 
 def finra_margin():
@@ -85,11 +113,18 @@ def main():
     print("FINRA...")
     margin, yoy = finra_margin()
     print("Credit spread (Baa - 10Y)...")
-    try:
-        cs = fred_recent("BAA10YM", 24)   # last 24 months, so the history fills in on the first run
-    except Exception as e:                # a credit spread problem should not stop the other numbers
-        print(f"  credit spread failed: {e}")
-        cs = []
+    cs = []   # last 24 months, so the history fills in on the first run
+    for sid, fetch in (("BAA10YM", fred_recent), ("BAA10Y", fred_daily_to_monthly)):
+        try:
+            cs = fetch(sid, 24)
+            if cs:
+                print(f"  credit spread from {sid}: {len(cs)} months, latest {cs[-1]}")
+                break
+        except Exception as e:   # try the next source; never stop the other numbers
+            print(f"  credit spread via {sid} failed: {e}")
+    if not cs:
+        print("::warning::Credit spread could not be downloaded this run (see the log above). "
+              "The other macro numbers were still saved.")
 
     data = {
         "updated": datetime.utcnow().isoformat() + "Z",
