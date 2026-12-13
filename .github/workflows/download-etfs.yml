@@ -5,6 +5,10 @@ on:
     - cron: "0 22 * * 1"    # every Monday at 22:00 UTC; the guard step below skips every other week
   workflow_dispatch:
 
+concurrency:
+  group: data-update        # same group as the macros workflow, so they never run at the same time
+  cancel-in-progress: false
+
 jobs:
   etfs:
     runs-on: ubuntu-latest
