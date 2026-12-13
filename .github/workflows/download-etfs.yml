@@ -1,8 +1,8 @@
-name: Download ETFs (monthly)
+name: Download ETFs (every 2 weeks)
 
 on:
   schedule:
-    - cron: "0 22 1 * *"    # 1st of every month at 22:00 UTC
+    - cron: "0 22 * * 1"    # every Monday at 22:00 UTC; the guard step below skips every other week
   workflow_dispatch:
 
 jobs:
@@ -15,21 +15,34 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Skip odd weeks
+        if: github.event_name == 'schedule'
+        run: |
+          if [ $(( $(date -u +%s) / 604800 % 2 )) -ne 0 ]; then
+            echo "Off week, skipping"
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+
       - name: Set up Python
+        if: env.SKIP != '1'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install dependencies
+        if: env.SKIP != '1'
         run: pip install requests
 
       - name: Download ETF prices
+        if: env.SKIP != '1'
         run: python scripts/download_etfs.py
 
       - name: Build single update file
+        if: env.SKIP != '1'
         run: python scripts/build_update.py
 
       - name: Commit and push
+        if: env.SKIP != '1'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
